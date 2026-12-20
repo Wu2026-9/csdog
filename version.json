@@ -1,8 +1,8 @@
 {
-  "ver": "4.0.0",
-  "size": 7211464,
-  "sha256": "e767aafda62373f892fc45d205eff1bd012e2388928d2e35b3c2ee6e79ca3b1d",
-  "url": "https://cdn.jsdelivr.net/gh/Wu2026-9/csdog@5454c1e9bf3039c1f4a6818b9ea7264515114aee/game.html",
+  "ver": "4.0.1",
+  "size": 7219928,
+  "sha256": "2e7185870dd8b9121850e0f371c808b8ad60a0dc7c93aacfc273bd6850e8326c",
+  "url": "https://cdn.jsdelivr.net/gh/Wu2026-9/csdog@7f31938a66acc5434780246f60de773c7afa29d7/game.html",
   "backup": "https://wu2026-9.github.io/csdog/game.html",
   "note": "CS;DOG hot update manifest"
 }
