@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>CS;DOG · 4.0 Beta</title>
+<title>CS;DOG · 4.0.1</title>
 <style>
   html, body {
     margin: 0; padding: 0; height: 100%; overflow: hidden;
@@ -46,6 +46,39 @@
     <input id="bgmfile" type="file" accept="audio/*">
   </div>
 </div>
+<script>
+/* ===== 构建标记：开发版 / 发布版 =====
+   publish.py 上传前会把 CSDOG_BUILD 改成 'release'、CSDOG_VER 改成新版本号。
+   开发版把 localStorage 整体加 dev_ 前缀，跟发布版存档互不干扰。 */
+window.CSDOG_BUILD = 'release';
+window.CSDOG_VER = '4.0.1';
+window.CSDOG_MANIFEST = 'https://wu2026-9.github.io/csdog/version.json';
+(function () {
+  if (window.CSDOG_BUILD !== 'dev') return;
+  try {
+    var raw = window.localStorage;
+    var DEV = 'dev_';
+    var wrap = {
+      getItem: function (k) { return raw.getItem(DEV + k); },
+      setItem: function (k, v) { return raw.setItem(DEV + k, v); },
+      removeItem: function (k) { return raw.removeItem(DEV + k); },
+      clear: function () {
+        var ks = [];
+        for (var i = 0; i < raw.length; i++) {
+          var k = raw.key(i);
+          if (k && k.indexOf(DEV) === 0) ks.push(k);
+        }
+        for (var j = 0; j < ks.length; j++) raw.removeItem(ks[j]);
+      },
+      key: function (i) { return raw.key(i); }
+    };
+    Object.defineProperty(wrap, 'length', { get: function () { return raw.length; } });
+    Object.defineProperty(window, 'localStorage', { get: function () { return wrap; }, configurable: true });
+  } catch (e) {
+    if (window.console) console.warn('[dev] 存档隔离未生效: ' + e.message);
+  }
+})();
+</script>
 <script>
 (function () {
 'use strict';
@@ -30636,6 +30669,173 @@ window.addEventListener('mousedown', function (e) {
 })();
 </script>
 
+<script>
+/* ===== 热更新（只在发布版跑） =====
+   dev 版只显示角标，不联网、不下载。
+   发布版：启动 3 秒后拉 version.json，版本不同就下载整份 HTML，
+   校验 size + sha256 通过后交给 CSDOGBridge 写入；没有桥就退化成浏览器下载。 */
+(function () {
+  var BUILD = window.CSDOG_BUILD || 'dev';
+  var VER = window.CSDOG_VER || '0.0.0';
+  var MANIFEST = window.CSDOG_MANIFEST || '';
+
+  function tag(text, bg) {
+    var d = document.createElement('div');
+    d.textContent = text;
+    d.style.cssText = 'position:fixed;right:8px;bottom:8px;z-index:99999;padding:2px 8px;' +
+      'font:12px/1.6 Consolas,monospace;color:#fff;background:' + bg + ';border-radius:3px;' +
+      'pointer-events:none;opacity:.85';
+    document.body.appendChild(d);
+    return d;
+  }
+
+  function panel() {
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:99998;padding:8px 14px;' +
+      'font:13px/1.5 "Microsoft YaHei",sans-serif;color:#e8e8ea;background:rgba(20,22,28,.95);' +
+      'border:1px solid #3a3f4b;border-radius:6px;display:none;cursor:default';
+    document.body.appendChild(d);
+    return d;
+  }
+
+  if (BUILD === 'dev') { tag('DEV ' + VER, '#b3541e'); return; }
+
+  /* ---------- sha256（纯 JS，不依赖 crypto.subtle，file:// 下也稳） ---------- */
+  var KS = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+  ];
+
+  function rotr(x, n) { return ((x >>> n) | (x << (32 - n))) >>> 0; }
+
+  function sha256(u8) {
+    var l = u8.length;
+    var total = Math.ceil((l + 9) / 64) * 64;
+    var buf = new Uint8Array(total);
+    buf.set(u8);
+    buf[l] = 0x80;
+    var dv = new DataView(buf.buffer);
+    var bitsHi = Math.floor(l / 536870912);
+    var bitsLo = (l * 8) >>> 0;
+    dv.setUint32(total - 8, bitsHi, false);
+    dv.setUint32(total - 4, bitsLo, false);
+
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var w = new Uint32Array(64);
+    for (var off = 0; off < total; off += 64) {
+      var i;
+      for (i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+      for (i = 16; i < 64; i++) {
+        var x15 = w[i - 15], x2 = w[i - 2];
+        var s0 = (rotr(x15, 7) ^ rotr(x15, 18) ^ (x15 >>> 3)) >>> 0;
+        var s1 = (rotr(x2, 17) ^ rotr(x2, 19) ^ (x2 >>> 10)) >>> 0;
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (i = 0; i < 64; i++) {
+        var S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+        var ch = ((e & f) ^ (~e & g)) >>> 0;
+        var t1 = (h + S1 + ch + KS[i] + w[i]) >>> 0;
+        var S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+        var maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+        var t2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0;
+        d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0;
+      H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0;
+      H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    var out = '';
+    for (var k = 0; k < 8; k++) out += ('0000000' + H[k].toString(16)).slice(-8);
+    return out;
+  }
+
+  /* ---------- 下载 / 校验 / 交付 ---------- */
+  var box = null;
+  function say(text, clickable) {
+    if (!box) box = panel();
+    box.textContent = text;
+    box.style.display = 'block';
+    box.style.cursor = clickable ? 'pointer' : 'default';
+    if (!clickable) box.onclick = null;
+  }
+
+  function getBytes(url) {
+    return fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.arrayBuffer();
+    }).then(function (ab) { return new Uint8Array(ab); });
+  }
+
+  function toBase64(u8) {
+    var CH = 0x8000, parts = [];
+    for (var i = 0; i < u8.length; i += CH) {
+      parts.push(String.fromCharCode.apply(null, u8.subarray(i, i + CH)));
+    }
+    return btoa(parts.join(''));
+  }
+
+  function start(m) {
+    if (localStorage.getItem('csdog_pending_ver') === m.ver) {
+      say('新版本 ' + m.ver + ' 已下载，重启生效', true);
+      box.onclick = function () {
+        if (window.CSDOGBridge && window.CSDOGBridge.reload) window.CSDOGBridge.reload();
+        else location.reload();
+      };
+      return;
+    }
+    say('发现新版本 ' + m.ver + '，下载中…', false);
+    var job = m.url ? getBytes(m.url) : Promise.reject(new Error('no url'));
+    job.catch(function () { return getBytes(m.backup); }).then(function (bytes) {
+      if (bytes.length !== m.size) throw new Error('size ' + bytes.length + ' != ' + m.size);
+      var got = sha256(bytes);
+      if (got !== m.sha256) throw new Error('sha256 mismatch');
+      if (window.CSDOGBridge && window.CSDOGBridge.installUpdate) {
+        var ok = window.CSDOGBridge.installUpdate(toBase64(bytes), m.ver);
+        if (!ok) throw new Error('bridge refused');
+        localStorage.setItem('csdog_pending_ver', m.ver);
+        say('新版本 ' + m.ver + ' 已就绪，点击重启', true);
+        box.onclick = function () { window.CSDOGBridge.reload(); };
+      } else {
+        var blob = new Blob([bytes], { type: 'text/html;charset=utf-8' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'CSDOG-' + m.ver + '.html';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+        say('已下载 CSDOG-' + m.ver + '.html，用新文件打开即可', false);
+      }
+    }).catch(function (err) {
+      if (window.console) console.warn('[update] ' + err.message);
+      if (box) { box.style.display = 'none'; box.textContent = ''; }
+    });
+  }
+
+  function check() {
+    if (!MANIFEST) return;
+    fetch(MANIFEST, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (m) {
+      if (!m || !m.ver || m.ver === VER) return;
+      if (typeof m.minBuild === 'string' && m.minBuild && BUILD < m.minBuild) return;
+      start(m);
+    }).catch(function () { /* 没网就安静 */ });
+  }
+
+  setTimeout(check, 3000);
+})();
+</script>
 </body>
 </html>
 
