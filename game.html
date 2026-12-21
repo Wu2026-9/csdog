@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>CS;DOG · 4.0.2</title>
+<title>CS;DOG · 4.0.3</title>
 <style>
   html, body {
     margin: 0; padding: 0; height: 100%; overflow: hidden;
@@ -51,7 +51,7 @@
    publish.py 上传前会把 CSDOG_BUILD 改成 'release'、CSDOG_VER 改成新版本号。
    开发版把 localStorage 整体加 dev_ 前缀，跟发布版存档互不干扰。 */
 window.CSDOG_BUILD = 'release';
-window.CSDOG_VER = '4.0.2';
+window.CSDOG_VER = '4.0.3';
 window.CSDOG_MANIFEST = 'https://wu2026-9.github.io/csdog/version.json';
 (function () {
   if (window.CSDOG_BUILD !== 'dev') return;
@@ -14877,8 +14877,9 @@ function menuLayout() {
 
 function mainMenuRects() {
   const L = menuLayout();
-  const gap = 18;
-  const ch = Math.max(112, (L.bot - L.top - gap * 2) / 3);
+  const gap = H < 480 ? 8 : 18;
+  const _bot = H < 480 ? H - 30 : L.bot;   // 矮屏把底部留白让给卡片，不然三张卡只剩一条
+  const ch = Math.max(34, (_bot - L.top - gap * 2) / 3);
   const cx = L.rx, cw = L.rw;
   const boards = [
     { id: 'board_normal', num: '01', title: '常 规 模 式', accent: '#5ad2e6',
@@ -14892,13 +14893,20 @@ function mainMenuRects() {
       tags: ['默认调试', '不进存档'], x: cx, y: L.top + (ch + gap) * 2, w: cw, h: ch },
   ];
   const rowH = 40, rowGap = 8, rowW = Math.min(240, L.leftW);
-  const rowsY = H - L.pad - (rowH * 5 + rowGap * 4);
+  // 五行列表随可用高度收缩：矮屏（手机横屏/分屏）不顶标题、不越底边
+  const _rN = 5;
+  const _gapBelow = H < 420 ? 18 : 40;   // 矮屏给家底区留的余量要更小，否则 5 行排不下
+  const _statBottom = Math.round(H * 0.30) + Math.round(H * 0.095) + _gapBelow;   // 与 drawMenuIdentity 的 logoY / sy 对齐
+  const _avail = Math.max(120, (H - L.pad) - _statBottom);
+  const _rG = _avail < 300 ? 3 : rowGap;
+  const _rH = Math.max(22, Math.min(rowH, Math.floor((_avail - _rG * (_rN - 1)) / _rN)));
+  const rowsY = Math.max(_statBottom, H - L.pad - (_rH * _rN + _rG * (_rN - 1)));
   const rows = [
-    { id: 'log', label: '更 新 日 志', accent: '#7ee787', kind: 'row', x: L.pad, y: rowsY, w: rowW, h: rowH },
-    { id: 'help', label: '操 作 说 明', accent: '#5ad2e6', kind: 'row', x: L.pad, y: rowsY + (rowH + rowGap), w: rowW, h: rowH },
-    { id: 's2intro', label: '赛 季 开 场', accent: '#ffd166', kind: 'row', x: L.pad, y: rowsY + (rowH + rowGap) * 2, w: rowW, h: rowH },
-    { id: 'csdog_settings', label: '设 置', accent: '#94a9c4', kind: 'row', x: L.pad, y: rowsY + (rowH + rowGap) * 3, w: rowW, h: rowH },
-    { id: 'quit', label: '退 出 游 戏', accent: '#ff8a8a', kind: 'row', x: L.pad, y: rowsY + (rowH + rowGap) * 4, w: rowW, h: rowH },
+    { id: 'log', label: '更 新 日 志', accent: '#7ee787', kind: 'row', x: L.pad, y: rowsY, w: rowW, h: _rH },
+    { id: 'help', label: '操 作 说 明', accent: '#5ad2e6', kind: 'row', x: L.pad, y: rowsY + (_rH + _rG), w: rowW, h: _rH },
+    { id: 's2intro', label: '赛 季 开 场', accent: '#ffd166', kind: 'row', x: L.pad, y: rowsY + (_rH + _rG) * 2, w: rowW, h: _rH },
+    { id: 'csdog_settings', label: '设 置', accent: '#94a9c4', kind: 'row', x: L.pad, y: rowsY + (_rH + _rG) * 3, w: rowW, h: _rH },
+    { id: 'quit', label: '退 出 游 戏', accent: '#ff8a8a', kind: 'row', x: L.pad, y: rowsY + (_rH + _rG) * 4, w: rowW, h: _rH },
   ];
   return boards.concat(rows);
 }
@@ -15299,11 +15307,13 @@ function drawMenuRow(b, hot) {
 }
 
 // 板块卡上的小标签（人数 / 时长 / 风险这类）
-function drawMenuTag(x, y, text) {
-  ctx.font = '12px system-ui, sans-serif';
-  const w = ctx.measureText(text).width + 22, h = 24;
+function drawMenuTag(x, y, text, hArg, fsArg) {
+  const h = hArg || 24, fs = fsArg || 12;
+  ctx.font = fs + 'px system-ui, sans-serif';
+  const padX = h > 20 ? 11 : 8;
+  const w = ctx.measureText(text).width + padX * 2, r = h / 2;
   ctx.fillStyle = 'rgba(120, 160, 190, 0.10)';
-  roundRect(ctx, x, y, w, h, 12);
+  roundRect(ctx, x, y, w, h, r);
   ctx.fill();
   ctx.strokeStyle = 'rgba(120, 160, 190, 0.22)';
   ctx.lineWidth = 1;
@@ -15311,7 +15321,7 @@ function drawMenuTag(x, y, text) {
   ctx.fillStyle = 'rgba(178, 198, 220, 0.92)';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, x + 11, y + h / 2);
+  ctx.fillText(text, x + padX, y + h / 2);
   ctx.textBaseline = 'alphabetic';
   return w;
 }
@@ -15328,35 +15338,59 @@ function drawBoardCard(b, hot) {
   ctx.save();
   ctx.globalAlpha = hot ? 1 : 0.35;
   ctx.fillStyle = b.accent;
-  roundRect(ctx, b.x + 1, b.y + 10, 4, b.h - 20, 2);
+  roundRect(ctx, b.x + 1, b.y + 10, 4, Math.max(10, b.h - 20), 2);
   ctx.fill();
   ctx.restore();
+
+  // 三档版式：h>=150 足版（字号/标签沿用旧版）；100~149 紧凑版；<100 只留编号+标题，够 64 时带一行说明
+  const h = b.h;
+  const full = h >= 150, mid = h >= 100 && !full;
+  const numFs = full ? 11 : (mid ? 10 : 9);
+  const numY = b.y + (full ? 30 : (mid ? 20 : 14));
+  const tFs = full ? 26 : (mid ? 18 : Math.max(12, Math.min(18, Math.round(h * 0.34))));
+  const tY = full ? b.y + 66 : (mid ? b.y + 46 : b.y + Math.min(34, h - 6));
+  const dFs = full ? 13 : (mid ? 11 : 9);
+  const dY = full ? b.y + 94 : (mid ? b.y + 64 : b.y + Math.min(52, h - 14));
+  const dStep = full ? 20 : 16;
+  const tagH = full ? 24 : 18;
+  const tagGap = full ? 42 : 28;
+  const aFs = full ? 22 : (mid ? 18 : 15);
 
   ctx.textAlign = 'left';
   ctx.fillStyle = b.accent;
   ctx.globalAlpha = hot ? 0.95 : 0.6;
-  ctx.font = 'bold 11px system-ui, sans-serif';
-  ctx.fillText(b.num, b.x + 30, b.y + 30);
+  ctx.font = 'bold ' + numFs + 'px system-ui, sans-serif';
+  ctx.fillText(b.num, b.x + 30, numY);
   ctx.globalAlpha = 1;
 
   ctx.fillStyle = hot ? '#ffffff' : 'rgba(226, 240, 252, 0.95)';
-  ctx.font = 'bold 26px system-ui, sans-serif';
-  ctx.fillText(b.title, b.x + 30, b.y + 66);
+  ctx.font = 'bold ' + tFs + 'px system-ui, sans-serif';
+  ctx.fillText(b.title, b.x + 30, tY);
 
-  const descW = b.w - 30 - 76;
-  const lines = wrapCtText(b.desc, descW, '13px system-ui, sans-serif').slice(0, 2);
-  ctx.fillStyle = 'rgba(160, 182, 205, 0.9)';
-  ctx.font = '13px system-ui, sans-serif';
-  lines.forEach((t, i) => ctx.fillText(t, b.x + 30, b.y + 94 + i * 20));
-
-  let tx = b.x + 30;
-  const ty = b.y + b.h - 42;
-  for (const t of b.tags) tx += drawMenuTag(tx, ty, t) + 8;
+  if (full || mid) {
+    const ty = b.y + h - tagGap;
+    const lines = wrapCtText(b.desc, b.w - 30 - 76, dFs + 'px system-ui, sans-serif').slice(0, full ? 2 : 1);
+    ctx.fillStyle = 'rgba(160, 182, 205, 0.9)';
+    ctx.font = dFs + 'px system-ui, sans-serif';
+    lines.forEach(function (t, i) {                    // 说明行放不下就让位给标签，不叠
+      const yy = dY + i * dStep;
+      if (yy + 5 <= ty - 2) ctx.fillText(t, b.x + 30, yy);
+    });
+    let tx = b.x + 30;
+    for (const t of b.tags) tx += drawMenuTag(tx, ty, t, tagH, full ? 12 : 10) + 8;
+  } else if (dY + dFs <= b.y + h - 4) {                // 最矮的一档：够高就给一行说明
+    const one = wrapCtText(b.desc, b.w - 30 - 76, dFs + 'px system-ui, sans-serif')[0];
+    if (one) {
+      ctx.fillStyle = 'rgba(160, 182, 205, 0.9)';
+      ctx.font = dFs + 'px system-ui, sans-serif';
+      ctx.fillText(one, b.x + 30, dY);
+    }
+  }
 
   ctx.textAlign = 'right';
   ctx.fillStyle = hot ? b.accent : 'rgba(120, 145, 172, 0.7)';
-  ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.fillText('→', b.x + b.w - 30 + (hot ? 6 : 0), b.y + b.h / 2 + 8);
+  ctx.font = 'bold ' + aFs + 'px system-ui, sans-serif';
+  ctx.fillText('→', b.x + b.w - 30 + (hot ? 6 : 0), b.y + h / 2 + (full ? 8 : 6));
   ctx.textAlign = 'left';
 }
 
@@ -15364,6 +15398,10 @@ function drawBoardCard(b, hot) {
 // 玩家在游戏里能看到的改动记录：只写玩起来有差别的东西，不写内部实现。
 // 新的一条加在数组最前面（日期倒序），下面的布局会自己往下排、超长自动可滚。
 const CHANGELOG = [
+  { date: '2026-12-22', items: [
+    '修复主菜单在矮屏下文字叠压：左侧五行列表原先按固定行高 40 从底部往上排，屏幕高度不足时会顶到标题下方的色条和金币 / K 币 / 难度那一行，表现为「更 新 日 志」压在 CS;DOG 大字上、「操 作 说 明」压在数值上。现在行高与行距按可用高度收缩（行高 22~40、行距 3~8），列表顶端另设下限，不再越过家底区。',
+    '右侧三张板块卡也改成按可用高度均分：放得下时保持原来的大字标题、两行说明和标签；高度不够时缩成一行说明、标签缩小；再矮就只留编号和标题，卡片不会溢出屏幕底部，说明文字也不会压在标签上。',
+  ] },
   { date: '2026-12-21', items: [
     '新增设置面板：画面 / 声音 / 关于三页（手机端另有键位页），入口在主菜单左下「设 置」，就在「退 出 游 戏」上方，与更新日志 / 操作说明 / 赛季开场同一列。画面页切换画质三档（自动 / 高 / 低），声音页是总音量滑块加静音开关，关于页显示版本号并提供「恢复默认设置」。PC 端不放键位页，键位仍走原来的操作说明。',
     '设置面板打开即实心：去掉 0.13 秒淡入，第一帧就是完整底板，不再透出背后的板块卡片。',
