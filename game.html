@@ -2,7 +2,8 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>CS;DOG · 4.0.3</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+<title>CS;DOG · 4.0.4</title>
 <style>
   html, body {
     margin: 0; padding: 0; height: 100%; overflow: hidden;
@@ -51,7 +52,7 @@
    publish.py 上传前会把 CSDOG_BUILD 改成 'release'、CSDOG_VER 改成新版本号。
    开发版把 localStorage 整体加 dev_ 前缀，跟发布版存档互不干扰。 */
 window.CSDOG_BUILD = 'release';
-window.CSDOG_VER = '4.0.3';
+window.CSDOG_VER = '4.0.4';
 window.CSDOG_MANIFEST = 'https://wu2026-9.github.io/csdog/version.json';
 (function () {
   if (window.CSDOG_BUILD !== 'dev') return;
@@ -14862,6 +14863,8 @@ function drawHurtOverlay() {
 // 绘制和点击判定共用同一套矩形，不会出现「看着在按钮上、点下去没反应」
 // 左右分栏：左栏只写这是什么游戏、我什么状态；右栏三张板块卡，点下去直接进对应板块。
 // 「开始游戏」这道门和独立的板块选择页已经合并掉了，少一跳。
+function isMobileUI() { return W < 900 || H < 520; }   // 手机版式判定（视口驱动）
+
 function menuLayout() {
   const pad = Math.min(72, Math.max(40, W * 0.045));
   const leftW = Math.min(Math.max(W * 0.32, 340), 520);
@@ -14896,7 +14899,10 @@ function mainMenuRects() {
   // 五行列表随可用高度收缩：矮屏（手机横屏/分屏）不顶标题、不越底边
   const _rN = 5;
   const _gapBelow = H < 420 ? 18 : 40;   // 矮屏给家底区留的余量要更小，否则 5 行排不下
-  const _statBottom = Math.round(H * 0.30) + Math.round(H * 0.095) + _gapBelow;   // 与 drawMenuIdentity 的 logoY / sy 对齐
+  // 家底区底边：logoY 是 CS;DOG 大字基线，sy 是「金币 / K 币 / 难度」标签基线，
+  // 数值那行（17px 粗体）画在 sy+22，字底再往下 6，所以真实底边是 sy+28。
+  // 原来只算到 sy，矮屏下五行列表就从数值行中间起排，「更 新 日 志」直接压在「10万 / 0」上。
+  const _statBottom = Math.round(H * 0.30) + Math.round(H * 0.095) + (H < 420 ? 28 : 0) + _gapBelow;   // 与 drawMenuIdentity 的 logoY / sy 对齐
   const _avail = Math.max(120, (H - L.pad) - _statBottom);
   const _rG = _avail < 300 ? 3 : rowGap;
   const _rH = Math.max(22, Math.min(rowH, Math.floor((_avail - _rG * (_rN - 1)) / _rN)));
@@ -14913,6 +14919,21 @@ function mainMenuRects() {
 
 // 常规页：三张模式卡
 function normalModeRects() {
+  // 手机版：单列全宽，底部让出「开始对局」操作条（44）与「匹配队友」行（40）
+  if (isMobileUI()) {
+    const mx = 12, mw = W - 24;
+    const goTop = H - 52;
+    const allyTop = goTop - 8 - 40;
+    const bodyBottom = (pendingMode === 'team' ? allyTop - 6 - 30 : allyTop) - 8;
+    const bodyTop = 46, gap = 8;
+    const avail = Math.max(120, bodyBottom - bodyTop);
+    const ch = Math.max(42, Math.floor((avail - gap * 2) / 3));
+    return [
+      { id: 'survival', key: '1', title: '生存模式', desc: '无限刷敌人，看你能活多久', accent: '#ff8a8a', x: mx, y: bodyTop, w: mw, h: ch },
+      { id: 'mission', key: '2', title: '任务模式', desc: '占领 3 个据点，全部拿下方可通关', accent: '#5ad2e6', x: mx, y: bodyTop + ch + gap, w: mw, h: ch },
+      { id: 'team', key: '3', title: '团队竞技 6V6', desc: '地下实验室，双方各 6 人，先到设定分数获胜', accent: '#ffd166', x: mx, y: bodyTop + 2 * (ch + gap), w: mw, h: ch },
+    ];
+  }
   const cw = Math.min(430, W * 0.42), ch = 84, gap = 14;
   const x = W / 2 - cw / 2, y0 = 196;
   return [
@@ -14924,6 +14945,22 @@ function normalModeRects() {
 
 // 常规页：模式卡 + 右下（胜利分数 / 匹配队友 / 开始对局）+ 左上返回
 function normalPageRects() {
+  if (isMobileUI()) {
+    const out = normalModeRects();
+    const mx = 12, mw = W - 24;
+    const goTop = H - 52;
+    const allyTop = goTop - 8 - 40;
+    if (pendingMode === 'team') {
+      const sy = allyTop - 6 - 30;
+      out.push({ id: 'score', kind: 'row', x: mx, y: sy, w: mw, h: 30 });
+      out.push({ id: 'scoreminus', kind: 'mini', label: '－', x: mx + mw - 96, y: sy + 2, w: 40, h: 26 });
+      out.push({ id: 'scoreplus', kind: 'mini', label: '＋', x: mx + mw - 48, y: sy + 2, w: 40, h: 26 });
+    }
+    out.push({ id: 'ally', kind: 'row', x: mx, y: allyTop, w: mw, h: 40 });
+    out.push({ id: 'go', kind: 'btn', label: '开 始 对 局', accent: '#5ad2e6', x: mx, y: goTop, w: mw, h: 44 });
+    out.push({ id: 'back', kind: 'back', label: '← 主菜单', accent: '#94a9c4', x: 12, y: 8, w: 96, h: 32 });
+    return out;
+  }
   const out = normalModeRects();
   const pw = 300, px = W - pw - 56;
   if (pendingMode === 'team') {
@@ -15398,6 +15435,12 @@ function drawBoardCard(b, hot) {
 // 玩家在游戏里能看到的改动记录：只写玩起来有差别的东西，不写内部实现。
 // 新的一条加在数组最前面（日期倒序），下面的布局会自己往下排、超长自动可滚。
 const CHANGELOG = [
+  { date: '2026-12-26', items: [
+    '修复手机端所有界面只露出左上角：页面缺少 viewport 声明，而 Android WebView 在没有这行声明时会按 980 CSS px 的默认布局宽度渲染。画布尺寸取的是 innerWidth，于是整张游戏按 980 宽去排，而手机横屏实际只有 790~930 CSS px 宽，右侧和执行条直接被切出屏幕，主菜单、模式选择、仓库、市场、大厅全部如此。现在补上 width=device-width、initial-scale=1.0 且禁止手势缩放的声明，画布回到真实屏宽。桌面浏览器忽略这行声明，PC 版不受影响。',
+    '新增手机版独立版式层，第一页做的是对局设置页（常规模式）：三张模式卡改为单列全宽、自上而下排列；匹配队友开关单独占一行放在卡片下方；「开始对局」压成贴底的操作条；返回按钮缩到左上角、页面标题上移贴顶。字号按卡片实际高度分档——高度够时用 22px 标题配 13px 说明，压低时收成 17px 标题配 11px 说明并省略说明行，保证三张卡加两行操作条在 424 高以内排完不叠压。',
+    '版式层只作用于窄视口（宽小于 900 或高小于 520 时生效），桌面版产物不注入这段代码，1280×720 下版式与此前逐项一致。其余页面（主菜单、仓库、市场、大厅、局内 HUD、结算）仍为原版式，本次只保证它们在真实屏宽下不再被裁切。',
+    '修复主菜单五行列表在矮屏（高小于 420）下压住家底区：列表起始位置原先只算到「金币 / K 币 / 难度」这行标签的基线，漏掉了它下面那行 17px 的数值，「更 新 日 志」会直接叠在「10万 / 0」上。现在把数值行的高度一并计入，列表整体下移，与家底区之间留出 20 像素左右的空隙；高屏（含 924×424 横屏）判定不变，版式与之前完全一致。',
+  ] },
   { date: '2026-12-22', items: [
     '修复主菜单在矮屏下文字叠压：左侧五行列表原先按固定行高 40 从底部往上排，屏幕高度不足时会顶到标题下方的色条和金币 / K 币 / 难度那一行，表现为「更 新 日 志」压在 CS;DOG 大字上、「操 作 说 明」压在数值上。现在行高与行距按可用高度收缩（行高 22~40、行距 3~8），列表顶端另设下限，不再越过家底区。',
     '右侧三张板块卡也改成按可用高度均分：放得下时保持原来的大字标题、两行说明和标签；高度不够时缩成一行说明、标签缩小；再矮就只留编号和标题，卡片不会溢出屏幕底部，说明文字也不会压在标签上。',
@@ -16043,20 +16086,21 @@ function drawAllyRow(row) {
   ctx.lineWidth = hot ? 2 : 1.3;
   ctx.stroke();
 
+  const _cmpA = row.h < 52;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#dbe9f7';
-  ctx.font = 'bold 16px system-ui, sans-serif';
-  ctx.fillText('匹配队友', row.x + 18, row.y + 26);
+  ctx.font = _cmpA ? 'bold 13px system-ui, sans-serif' : 'bold 16px system-ui, sans-serif';
+  ctx.fillText('匹配队友', row.x + (_cmpA ? 12 : 18), _cmpA ? row.y + 17 : row.y + 26);
   ctx.fillStyle = 'rgba(160, 180, 205, 0.85)';
-  ctx.font = '12px system-ui, sans-serif';
+  ctx.font = _cmpA ? '10px system-ui, sans-serif' : '12px system-ui, sans-serif';
   const d = allyEnabled
     ? (pendingMode === 'team' ? '开 · 5 个队友 · 6v6'
       : (pendingMode === 'extract' ? '开 · AI 队友进图' : '开 · 倒地能拉'))
     : '关 · 一个人打';
-  ctx.fillText(d, row.x + 18, row.y + 46);
+  ctx.fillText(d, row.x + (_cmpA ? 12 : 18), _cmpA ? row.y + 32 : row.y + 46);
 
-  const sw = 52, sh = 26;
-  const sx = row.x + row.w - sw - 18, sy = row.y + (row.h - sh) / 2;
+  const sw = _cmpA ? 44 : 52, sh = _cmpA ? 22 : 26;
+  const sx = row.x + row.w - sw - (_cmpA ? 12 : 18), sy = row.y + (row.h - sh) / 2;
   ctx.fillStyle = allyEnabled ? 'rgba(90, 210, 230, 0.85)' : 'rgba(60, 74, 92, 0.9)';
   roundRect(ctx, sx, sy, sw, sh, sh / 2);
   ctx.fill();
@@ -16129,23 +16173,25 @@ function drawScoreRow(row) {
   ctx.lineWidth = hot ? 2 : 1.3;
   ctx.stroke();
 
+  const _cmpS = row.h < 46;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#dbe9f7';
-  ctx.font = 'bold 16px system-ui, sans-serif';
-  ctx.fillText('胜利分数', row.x + 18, row.y + 26);
+  ctx.font = _cmpS ? 'bold 13px system-ui, sans-serif' : 'bold 16px system-ui, sans-serif';
+  ctx.fillText('胜利分数', row.x + (_cmpS ? 12 : 18), _cmpS ? row.y + Math.round(row.h / 2) + 5 : row.y + 26);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffd166';
-  ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.fillText(String(winScore), row.x + row.w - 176, row.y + 41);
+  ctx.font = _cmpS ? 'bold 15px system-ui, sans-serif' : 'bold 22px system-ui, sans-serif';
+  ctx.fillText(String(winScore), row.x + row.w - (_cmpS ? 104 : 176), _cmpS ? row.y + Math.round(row.h / 2) + 5 : row.y + 41);
   for (const b of normalPageRects().filter((r) => r.kind === 'mini')) drawMenuButton(b, menuHover === b.id);
 }
 
 // 页面标题
 function drawPageTitle(text, sub, y) {
-  const ty = y === undefined ? 66 : y;
+  const _smallP = isMobileUI();
+  const ty = y === undefined ? (_smallP ? 30 : 66) : y;
   ctx.textAlign = 'center';
   ctx.fillStyle = '#e8f7ff';
-  ctx.font = 'bold 34px system-ui, sans-serif';
+  ctx.font = _smallP ? 'bold 20px system-ui, sans-serif' : 'bold 34px system-ui, sans-serif';
   ctx.fillText(text, W / 2, ty);
   if (sub) {
     ctx.fillStyle = 'rgba(150, 175, 200, 0.8)';
@@ -16157,6 +16203,7 @@ function drawPageTitle(text, sub, y) {
 // 左上角「← 板块」返回按钮
 function drawBackButton(b) {
   const hot = menuHover === b.id;
+  const small = b.h < 36;
   ctx.fillStyle = hot ? 'rgba(30, 42, 58, 0.95)' : 'rgba(12, 18, 26, 0.85)';
   roundRect(ctx, b.x, b.y, b.w, b.h, 6);
   ctx.fill();
@@ -16165,13 +16212,14 @@ function drawBackButton(b) {
   ctx.stroke();
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(200, 216, 234, 0.9)';
-  ctx.font = '14px system-ui, sans-serif';
-  ctx.fillText(b.label, b.x + b.w / 2, b.y + 25);
+  ctx.font = small ? '12px system-ui, sans-serif' : '14px system-ui, sans-serif';
+  ctx.fillText(b.label, b.x + b.w / 2, small ? b.y + Math.round(b.h / 2) + 4 : b.y + 25);
 }
 
 // 右下「开始对局」大按钮
 function drawGoButton(goB, modeName, accent) {
   const hot = menuHover === 'go';
+  const compact = goB.h < 56;
   ctx.fillStyle = hot ? 'rgba(90, 210, 230, 0.28)' : 'rgba(24, 62, 74, 0.92)';
   roundRect(ctx, goB.x, goB.y, goB.w, goB.h, 10);
   ctx.fill();
@@ -16180,11 +16228,18 @@ function drawGoButton(goB, modeName, accent) {
   ctx.stroke();
   ctx.textAlign = 'center';
   ctx.fillStyle = '#eafcff';
-  ctx.font = 'bold 26px system-ui, sans-serif';
-  ctx.fillText('开 始 对 局', goB.x + goB.w / 2, goB.y + 34);
-  ctx.fillStyle = 'rgba(190, 230, 245, 0.85)';
-  ctx.font = '13px system-ui, sans-serif';
-  ctx.fillText('当前：' + modeName, goB.x + goB.w / 2, goB.y + 54);
+  ctx.font = compact ? 'bold 18px system-ui, sans-serif' : 'bold 26px system-ui, sans-serif';
+  ctx.fillText('开 始 对 局', goB.x + goB.w / 2, compact ? goB.y + Math.round(goB.h / 2) + 6 : goB.y + 34);
+  if (compact) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(190, 230, 245, 0.8)';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText('当前：' + modeName, goB.x + goB.w - 14, goB.y + Math.round(goB.h / 2) + 4);
+  } else {
+    ctx.fillStyle = 'rgba(190, 230, 245, 0.85)';
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.fillText('当前：' + modeName, goB.x + goB.w / 2, goB.y + 54);
+  }
 }
 
 // 模式卡（选中 = 实线亮边 + 左边亮条）
@@ -16192,6 +16247,9 @@ function drawModeCard(c) {
   const sel = pendingMode === c.id;
   const hot = menuHover === c.id;
   const dx = hot ? 6 : 0;
+  const compact = c.h < 74;                 // 手机版矮卡：字号与内边距一起收
+  const padL = compact ? 14 : 22;
+  const titleY = compact ? c.y + Math.round(c.h / 2) - (c.h >= 52 ? 8 : -4) : c.y + 36;
   ctx.fillStyle = sel ? 'rgba(26, 40, 54, 0.96)' : 'rgba(10, 14, 22, 0.9)';
   roundRect(ctx, c.x + dx, c.y, c.w, c.h, 8);
   ctx.fill();
@@ -16205,16 +16263,18 @@ function drawModeCard(c) {
 
   ctx.textAlign = 'left';
   ctx.fillStyle = c.accent;
-  ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.fillText(c.title, c.x + dx + 22, c.y + 36);
-  ctx.fillStyle = 'rgba(190, 205, 225, 0.82)';
-  ctx.font = '13px system-ui, sans-serif';
-  ctx.fillText(c.desc, c.x + dx + 22, c.y + 62);
+  ctx.font = compact ? 'bold 17px system-ui, sans-serif' : 'bold 22px system-ui, sans-serif';
+  ctx.fillText(c.title, c.x + dx + padL, titleY);
+  if (c.h >= 52) {
+    ctx.fillStyle = 'rgba(190, 205, 225, 0.82)';
+    ctx.font = compact ? '11px system-ui, sans-serif' : '13px system-ui, sans-serif';
+    ctx.fillText(c.desc, c.x + dx + padL, compact ? c.y + c.h - 10 : c.y + 62);
+  }
 
   ctx.textAlign = 'right';
   ctx.fillStyle = sel ? '#e8f7ff' : 'rgba(150, 175, 200, 0.9)';
-  ctx.font = 'bold 15px system-ui, sans-serif';
-  ctx.fillText(sel ? '已选择' : '[' + c.key + ']', c.x + dx + c.w - 20, c.y + 40);
+  ctx.font = compact ? 'bold 12px system-ui, sans-serif' : 'bold 15px system-ui, sans-serif';
+  ctx.fillText(sel ? '已选择' : '[' + c.key + ']', c.x + dx + c.w - padL, titleY);
 }
 
 // 第二页（常规）：模式卡 + 右下开始
@@ -16237,7 +16297,7 @@ function drawNormalPage() {
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(130, 150, 175, 0.75)';
   ctx.font = '12px system-ui, sans-serif';
-  ctx.fillText('1 / 2 / 3 选模式 · T 切匹配队友 · Enter 开局 · Esc 回主菜单', W / 2, H - 18);
+  if (!isMobileUI()) ctx.fillText('1 / 2 / 3 选模式 · T 切匹配队友 · Enter 开局 · Esc 回主菜单', W / 2, H - 18);
 }
 
 // ================= 藏品图鉴（电脑版） =================
@@ -29058,7 +29118,7 @@ var __CSET = (function () {
   var fadeT = 0;           // 打开淡入
   var toast = '', toastT = 0;
 
-  var VERSION = '4.0.2';
+  var VERSION = '4.0.4';
 
   // ---------- 内置页 ----------
   tabs.push({
