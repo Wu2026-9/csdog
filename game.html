@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
-<title>CS;DOG · 4.0.4</title>
+<title>CS;DOG · 4.0.5</title>
 <style>
   html, body {
     margin: 0; padding: 0; height: 100%; overflow: hidden;
@@ -52,7 +52,7 @@
    publish.py 上传前会把 CSDOG_BUILD 改成 'release'、CSDOG_VER 改成新版本号。
    开发版把 localStorage 整体加 dev_ 前缀，跟发布版存档互不干扰。 */
 window.CSDOG_BUILD = 'release';
-window.CSDOG_VER = '4.0.4';
+window.CSDOG_VER = '4.0.5';
 window.CSDOG_MANIFEST = 'https://wu2026-9.github.io/csdog/version.json';
 (function () {
   if (window.CSDOG_BUILD !== 'dev') return;
@@ -15435,6 +15435,11 @@ function drawBoardCard(b, hot) {
 // 玩家在游戏里能看到的改动记录：只写玩起来有差别的东西，不写内部实现。
 // 新的一条加在数组最前面（日期倒序），下面的布局会自己往下排、超长自动可滚。
 const CHANGELOG = [
+  { date: '2026-12-31', items: [
+    '新增跨年档活动「小 年 红 包」：12 月 31 日到 1 月 7 日在「行 动 通 告」里可以领 202,700 金币，领取后直接进钱包，不占仓库格、不看战绩、不需要装备。领取记录单独存，和别的活动互不干扰。过了 1 月 7 日这张通告自动转灰，奖励不补发。',
+    '同一个时间段内搜打撤门票半价：机密与绝密从 6 万降到 3 万。开局扣款、难度按钮上显示的价格、余额够不够的判断，读的是同一处取值，所以三处不会打架；1 月 8 日零点自己回到 6 万，不留残留数据。',
+    '活动页的奖励条现在能放现金类奖励。以前只画刀，金币奖励没有展示位，右下角文案还写死成「本季补偿 / 去个性化换装」；现在按奖励类型换文案和起始位置，刀类活动看起来和原来一模一样。',
+  ] },
   { date: '2026-12-26', items: [
     '修复手机端所有界面只露出左上角：页面缺少 viewport 声明，而 Android WebView 在没有这行声明时会按 980 CSS px 的默认布局宽度渲染。画布尺寸取的是 innerWidth，于是整张游戏按 980 宽去排，而手机横屏实际只有 790~930 CSS px 宽，右侧和执行条直接被切出屏幕，主菜单、模式选择、仓库、市场、大厅全部如此。现在补上 width=device-width、initial-scale=1.0 且禁止手势缩放的声明，画布回到真实屏宽。桌面浏览器忽略这行声明，PC 版不受影响。',
     '新增手机版独立版式层，第一页做的是对局设置页（常规模式）：三张模式卡改为单列全宽、自上而下排列；匹配队友开关单独占一行放在卡片下方；「开始对局」压成贴底的操作条；返回按钮缩到左上角、页面标题上移贴顶。字号按卡片实际高度分档——高度够时用 22px 标题配 13px 说明，压低时收成 17px 标题配 11px 说明并省略说明行，保证三张卡加两行操作条在 424 高以内排完不叠压。',
@@ -16548,6 +16553,16 @@ const ACTIVITIES = [
     reward: { type: 'knife', id: 'ember', name: '近战 · 余 烬' },
     clip: 'ember',
   },
+  {
+    id: 'ny2027',
+    code: 'OP-03 · NEW YEAR',
+    type: '跨 年 福 利',
+    title: '小 年 红 包',
+    sub: '阳历小年 · 跨年档',
+    start: '2026-12-31', end: '2027-01-07',
+    desc: '跨年档从阳历小年开到一月七号，两件事同时生效。一是这张红包：领了直接进钱包，不占仓库格、不看战绩、不用装备，领取记录单独存，和别的活动不冲突。二是搜打撤门票：机密与绝密从六万降到三万，开局扣款、难度行显示、余额不够的判断全部跟着半价走，八号零点自己回到原价。红包只在跨年档里能领，过了一月七号这张通告变灰，奖励不补。',
+    reward: { type: 'coins', amount: 202700, name: '金币 · 202,700' },
+  },
 ];
 let actsOpen = false;
 let actsSel = 0;      // 左栏选中的通告下标
@@ -16593,6 +16608,11 @@ function actClaim(a) {
   let got = '奖励';
   if (a.reward && a.reward.type === 'knife') { unlockKnife(a.reward.id); got = a.reward.name; }
   else if (a.reward && a.reward.type === 'skin') { unlockSkin(a.reward.id); got = a.reward.name; }
+  else if (a.reward && a.reward.type === 'coins') {
+    const _amt = Math.max(0, Math.round(a.reward.amount || 0));
+    stashData.coins = (stashData.coins || 0) + _amt;   // 现金奖励直接进钱包，不占仓库格
+    got = a.reward.name;
+  }
   if (!stashData.actClaimed || typeof stashData.actClaimed !== 'object') stashData.actClaimed = {};
   stashData.actClaimed[a.id] = Date.now();
   saveStash(); saveProfile();
@@ -16602,7 +16622,8 @@ function actClaim(a) {
     window.__emberGotPending = a.reward ? a.reward.id : 'ember';
     setTimeout(emberGainPlay, 220);
   } else {
-    showMenuToast('已领取「' + got + '」 · 去「个性化」里装备');
+    if (a.reward && a.reward.type === 'coins') showMenuToast('已领取「' + got + '」 · 金币已进钱包');
+    else showMenuToast('已领取「' + got + '」 · 去「个性化」里装备');
   }
 }
 
@@ -16851,15 +16872,18 @@ function drawActsPage() {
     }
   }
   ctx.textAlign = 'left';
+  const _rwCoin = !!(cur.reward && cur.reward.type === 'coins');
+  const _rwX = _rwCoin ? px + 30 : px + 226;   // 现金奖励没有刀位，文字从左边起
   ctx.fillStyle = 'rgba(126, 152, 176, 0.7)';
   ctx.font = '10.5px system-ui, sans-serif';
-  ctx.fillText('奖 励 · 本季补偿', px + 226, rwY + 30);
+  ctx.fillText(_rwCoin ? '奖 励 · 现 金 红 包' : '奖 励 · 本季补偿', _rwX, rwY + 30);
   ctx.fillStyle = '#ffd166';
   ctx.font = 'bold 17px system-ui, sans-serif';
-  ctx.fillText(cur.reward ? cur.reward.name : '—', px + 226, rwY + 56);
+  ctx.fillText(cur.reward ? cur.reward.name : '—', _rwX, rwY + 56);
   ctx.fillStyle = 'rgba(120, 148, 172, 0.66)';
   ctx.font = '10.5px system-ui, sans-serif';
-  ctx.fillText(st === 'claimed' ? '已收入装备库，去「个性化 · 近战」换装' : '领取后进「个性化 · 近战」', px + 226, rwY + 76);
+  if (_rwCoin) ctx.fillText(st === 'claimed' ? '已进钱包 · 不用装备、不占仓库' : '领取后直接进钱包', _rwX, rwY + 76);
+  else ctx.fillText(st === 'claimed' ? '已收入装备库，去「个性化 · 近战」换装' : '领取后进「个性化 · 近战」', _rwX, rwY + 76);
 
   /* 印戳 */
   if (st === 'open' || st === 'claimed') {
@@ -18945,7 +18969,23 @@ const EXTRACT_DIFFS = [
   { id: 'secret',    name: '机密', hp: 1.25, dmg: 1.25, loot: 0.10, color: '#ffd166', ticket: 60000, gain: 1.15, baseline: 42, desc: '敌人血量 / 伤害 +25%，大小金出率 +10%，战利品价 +15%｜速搜约 42 万/局｜门票 6 万' },
   { id: 'topsecret', name: '绝密', hp: 1.4,  dmg: 1.4,  loot: 0.22, color: '#ff6b6b', ticket: 60000, gain: 1.45, baseline: 50, desc: '敌人血量 / 伤害 +40%，大小金出率 +22%，战利品价 +45%｜速搜 50 万 · 认真 70 万｜门票 6 万' },
 ];
-function diffTicketOf(d) { return (d && d.ticket) ? d.ticket : 0; }
+/* ===== 2027 跨年档：阳历小年红包 + 门票半价 =====
+   档期只写在这一个对象里，活动通告和门票折扣共用同一段时间，别分开硬编码。 */
+const NY2027 = { start: '2026-12-31', end: '2027-01-07', off: 0.5 };
+function ny2027On() {
+  const now = Date.now();
+  const t0 = NY2027.start ? Date.parse(NY2027.start + 'T00:00:00') : 0;
+  const t1 = NY2027.end ? Date.parse(NY2027.end + 'T23:59:59') : 0;
+  if (t1 && now > t1) return false;
+  if (t0 && now < t0) return false;
+  return true;
+}
+function diffTicketOf(d) {
+  const base = (d && d.ticket) ? d.ticket : 0;
+  if (!base) return 0;
+  if (!ny2027On()) return base;
+  return Math.round(base * (1 - NY2027.off) / 50) * 50;   // 折后价取到 50 的整数
+}
 function coinText(n) {
   n = Math.max(0, Math.round(n));
   if (n >= 10000) {
@@ -32498,6 +32538,16 @@ window.addEventListener('mousedown', function (e) {
     });
   }
 
+  function cmpVer(a, b) {
+    var pa = String(a).split('.'), pb = String(b).split('.');
+    var n = Math.max(pa.length, pb.length);
+    for (var i = 0; i < n; i++) {
+      var x = parseInt(pa[i] || '0', 10) || 0;
+      var y = parseInt(pb[i] || '0', 10) || 0;
+      if (x !== y) return x > y ? 1 : -1;
+    }
+    return 0;
+  }
   function check() {
     if (!MANIFEST) return;
     fetch(MANIFEST, { cache: 'no-store' }).then(function (r) {
@@ -32505,6 +32555,7 @@ window.addEventListener('mousedown', function (e) {
       return r.json();
     }).then(function (m) {
       if (!m || !m.ver || m.ver === VER) return;
+      if (cmpVer(m.ver, VER) <= 0) return;   // 远端不比本地新就跳过，别把玩家推回旧版本
       if (typeof m.minBuild === 'string' && m.minBuild && BUILD < m.minBuild) return;
       start(m);
     }).catch(function () { /* 没网就安静 */ });
